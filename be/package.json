@@ -1,0 +1,27 @@
+{
+  "name": "lastframe-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "worker": "node worker.js",
+    "db:setup": "node scripts/db-setup.js",
+    "db:migrate": "node scripts/migrate.js",
+    "db:seed": "node scripts/seed.js",
+    "storage:check": "node scripts/storage-check.js",
+    "admin:set": "node scripts/admin-set.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1192.0",
+    "@aws-sdk/lib-storage": "^3.1192.0",
+    "@aws-sdk/s3-request-presigner": "^3.1192.0",
+    "express": "^5.3.0",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1"
+  }
+}

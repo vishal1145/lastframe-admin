@@ -1,0 +1,8 @@
+node_modules/
+# keys and passwords
+.env
+.env.*
+!.env.example
+# STORAGE_PROVIDER=local keeps its files here
+/storage/
+*.log
