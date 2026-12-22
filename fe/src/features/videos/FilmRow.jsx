@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react'
 import { uploadFile } from '../../services/upload.js'
-import { ConfirmDialog } from '../../ui/ConfirmDialog.jsx'
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog.jsx'
 import {
   startUpload, getPartUrls, completeUpload, cancelUpload,
   updateVideo, deleteVideo, reprocess,
@@ -107,7 +107,7 @@ export function FilmRow({ video, onChange, onRemove }) {
 
       {uploading && (
         <div className="bar">
-          <i style={{ width: `${progress}%` }} />
+          <div className="track"><i style={{ width: `${progress}%` }} /></div>
           <span>{progress.toFixed(0)}%</span>
           <button onClick={cancel}>Cancel</button>
         </div>

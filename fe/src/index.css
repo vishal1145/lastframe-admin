@@ -230,23 +230,27 @@ input:focus {
 .bar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   margin: 12px 0;
-  background: #eef1f5;
-  border-radius: 9px;
-  padding: 5px;
 }
-.bar i {
-  display: block;
+.bar .track {
+  flex: 1 1 auto;
+  min-width: 0;              /* flex item ko shrink hone do, overflow na ho */
   height: 8px;
+  background: #eef1f5;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.bar .track i {
+  display: block;
+  height: 100%;
+  width: 0;
   background: var(--gold);
   border-radius: 6px;
   transition: width .2s;
-  flex: 0 0 auto;
-  min-width: 3px;
 }
-.bar span { font-size: 12px; color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; }
-.bar button { padding: 5px 12px; font-size: 13px; }
+.bar span { flex: 0 0 auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar button { flex: 0 0 auto; padding: 5px 12px; font-size: 13px; }
 
 /* ---- confirm modal ---- */
 .modal-overlay {
