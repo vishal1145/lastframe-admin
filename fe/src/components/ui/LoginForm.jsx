@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, ApiError } from '../../services/http.js'
-import { saveSession } from './session.js'
+import { saveSession } from '../../features/auth/session.js'
 
 export function LoginForm() {
   const [email, setEmail] = useState('')

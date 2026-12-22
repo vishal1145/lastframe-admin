@@ -1,7 +1,7 @@
 import { useSession } from './features/auth/useSession.js'
-import { LoginForm } from './features/auth/LoginForm.jsx'
+import { LoginForm } from './components/ui/LoginForm.jsx'
 import { clearSession } from './features/auth/session.js'
-import { FilmList } from './features/videos/FilmList.jsx'
+import { FilmList } from './components/ui/FilmList.jsx'
 export default function App() {
   const { signedIn, email } = useSession()
 

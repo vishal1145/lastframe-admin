@@ -1,10 +1,10 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { uploadFile } from '../../services/upload.js'
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog.jsx'
+import { ConfirmDialog } from './ConfirmDialog.jsx'
 import {
   startUpload, getPartUrls, completeUpload, cancelUpload,
   updateVideo, deleteVideo, reprocess,
-} from './api.js'
+} from '../../features/videos/api.js'
 
 // status ke liye padhne-layak shabd
 const STATUS = {
@@ -27,6 +27,8 @@ export function FilmRow({ video, onChange, onRemove }) {
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false) // delete confirm modal khula hai?
   const ctlRef = useRef(null)                     // cancel ke liye AbortController
+  const [order, setOrder] = useState(video.sortOrder ?? 0) // Work section me is film ka number
+  useEffect(() => setOrder(video.sortOrder ?? 0), [video.sortOrder]) // list refresh hone par sync
 
   const uploading = progress !== null
   const busy = uploading || video.status === 'processing'
@@ -66,12 +68,22 @@ export function FilmRow({ video, onChange, onRemove }) {
 
   const cancel = () => ctlRef.current?.abort()
 
-  // ---- publish on/off ----
+  // ---- site par dikhao on/off (published = Work section me dikhega) ----
   async function togglePublish() {
     try {
       const { video: v } = await updateVideo(video.id, { published: !video.published })
       onChange(v)
-    } catch { setError('Could not update publish status.') }
+    } catch { setError('Could not update site visibility.') }
+  }
+
+  // ---- Work section me order (chhota number pehle aata hai) ----
+  async function saveOrder() {
+    const n = parseInt(order, 10)
+    if (!Number.isInteger(n) || n === video.sortOrder) return // badla nahi / galat value
+    try {
+      const { video: v } = await updateVideo(video.id, { sortOrder: n })
+      onChange(v)
+    } catch { setError('Could not save the order.') }
   }
 
   // ---- fail hui film dobara process ----
@@ -96,7 +108,7 @@ export function FilmRow({ video, onChange, onRemove }) {
       <div className="film-main">
         <strong>{video.title}</strong>
         <span className={`badge ${video.status}`}>{STATUS[video.status] || video.status}</span>
-        {video.published && <span className="badge pub">Published</span>}
+        {video.published && <span className="badge pub">On site</span>}
       </div>
 
       <div className="film-sub">
@@ -122,8 +134,16 @@ export function FilmRow({ video, onChange, onRemove }) {
         </label>
 
         <button onClick={togglePublish} disabled={busy}>
-          {video.published ? 'Unpublish' : 'Publish'}
+          {video.published ? 'Hide from site' : 'Show on site'}
         </button>
+
+        <label className="order-field" title="Lower number shows first in the site's Work section">
+          <span>Order</span>
+          <input type="number" value={order} disabled={busy}
+            onChange={e => setOrder(e.target.value)}
+            onBlur={saveOrder}
+            onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+        </label>
 
         {video.status === 'failed' && (
           <button onClick={retry} disabled={busy}>Reprocess</button>

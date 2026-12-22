@@ -209,6 +209,11 @@ input:focus {
 }
 .file-btn:hover { border-color: var(--gold-ink); background: var(--gold-soft); }
 
+/* Work-section order number */
+.order-field { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.order-field input { width: 58px; padding: 5px 8px; font: inherit; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; color: var(--text); }
+.order-field input:focus { outline: none; border-color: var(--gold-ink); box-shadow: 0 0 0 3px rgba(229, 185, 78, .2); }
+
 /* ---- status badge ---- */
 .badge {
   font-size: 12px;
@@ -229,13 +234,14 @@ input:focus {
 /* ---- upload progress bar ---- */
 .bar {
   display: flex;
+  flex-wrap: wrap;           /* kam jagah pe Cancel neeche chala jaaye, card se bahar na nikle */
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   margin: 12px 0;
 }
 .bar .track {
-  flex: 1 1 auto;
-  min-width: 0;              /* flex item ko shrink hone do, overflow na ho */
+  flex: 1 1 140px;           /* bar jagah bharta hai; tight hone pe % + Cancel wrap ho jaate hain */
+  min-width: 100px;
   height: 8px;
   background: #eef1f5;
   border-radius: 6px;
