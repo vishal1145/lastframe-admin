@@ -1,6 +1,3 @@
-// The catalog the site reads (LLD step 1: "page load -> metadata") and the stream address (step 2: "press play").
-// The two GETs answer with details and pictures only and may be cached. The address of the stream is given out
-// separately, by POST /playback, at the moment the viewer presses play.
 import storage from '../services/storage.js'
 import * as videos from '../services/videos.js'
 import { clock } from '../utils/text.js'
@@ -11,23 +8,22 @@ const CATALOG_CACHE = 'public, max-age=60'
 const url = (key) => (key ? storage.publicUrl(key) : null)
 const notFound = (res) => fail(res, 404, 'not_found', 'No such video.')
 
-// a film as the site's Work section shows it
-export const card = (v) => ({
-  id: v.id,
-  slug: v.slug,
-  title: v.title,
-  category: v.category,
-  kind: v.kind,
-  durationSeconds: v.duration_seconds,
-  duration: clock(v.duration_seconds),
-  width: v.width,
-  height: v.height,
-  poster: url(v.poster_key),
-  clip: url(v.clip_key),
-  canStream: !!v.hls_key,
+export const card = (row) => ({
+  id: row.id,
+  slug: row.slug,
+  title: row.title,
+  category: row.category,
+  kind: row.kind,
+  durationSeconds: row.duration_seconds,
+  duration: clock(row.duration_seconds),
+  width: row.width,
+  height: row.height,
+  poster: url(row.poster_key),
+  clip: url(row.clip_key),
+  canStream: !!row.hls_key,
 })
 
-const details = (v) => ({ ...card(v), description: v.description, publishedAt: v.published_at })
+const details = (row) => ({ ...card(row), description: row.description, publishedAt: row.published_at })
 
 export async function list(req, res) {
   const rows = await videos.listVisible()
@@ -42,10 +38,6 @@ export async function one(req, res) {
   res.json({ video: details(video) })
 }
 
-// The viewer pressed play. Answers with where the stream is; the player then loads the master playlist, picks a
-// quality and fetches the pieces straight from the CDN, never through this server.
-// It is a POST on purpose: it is an action ("start playing"), it must not be cached, and it is the one place where a
-// later rule (sign-in, country, a paid film) can say no before any video is handed out.
 export async function playback(req, res) {
   const video = await videos.findVisible(req.params.id)
   if (!video) return notFound(res)

@@ -1,16 +1,14 @@
-// The admin's films: request in, validation, answer out. SQL lives in services/videos.js and the upload flow in
-// services/uploads.js, so this file only decides what is allowed and what the client gets back.
 import storage from '../services/storage.js'
 import * as videos from '../services/videos.js'
 import * as uploads from '../services/uploads.js'
 import { text, slugify } from '../utils/text.js'
 import { fail } from '../utils/http.js'
+import { VideoStatus } from '../videoStatus.js'
 
 const GB = 1024 * 1024 * 1024
 const MAX_SLUG_TRIES = 50
 const MAX_SORT_ORDER = 1e6
 
-// [ request key, db column, max length, required? ]
 const EDITABLE = [
   ['title', 'title', 200, true],
   ['description', 'description', 5000, false],
@@ -18,31 +16,29 @@ const EDITABLE = [
   ['kind', 'kind', 100, false],
 ]
 
-// the shape of a film as the admin page sees it (database columns -> friendly fields)
-export const adminView = (v) => ({
-  id: v.id,
-  slug: v.slug,
-  title: v.title,
-  description: v.description,
-  category: v.category,
-  kind: v.kind,
-  status: v.status,
-  error: v.error,
-  progress: v.progress,
-  canStream: !!v.hls_key,
-  published: !!v.published_at,
-  sortOrder: v.sort_order,
-  durationSeconds: v.duration_seconds,
-  width: v.width,
-  height: v.height,
-  source: v.source_key ? { name: v.source_name, size: v.source_size } : null,
-  uploading: v.upload_key ? { name: v.upload_name, size: v.upload_size } : null,
-  poster: v.poster_key ? storage.publicUrl(v.poster_key) : null,
-  createdAt: v.created_at,
-  updatedAt: v.updated_at,
+export const adminView = (row) => ({
+  id: row.id,
+  slug: row.slug,
+  title: row.title,
+  description: row.description,
+  category: row.category,
+  kind: row.kind,
+  status: row.status,
+  error: row.error,
+  progress: row.progress,
+  canStream: !!row.hls_key,
+  published: !!row.published_at,
+  sortOrder: row.sort_order,
+  durationSeconds: row.duration_seconds,
+  width: row.width,
+  height: row.height,
+  source: row.source_key ? { name: row.source_name, size: row.source_size } : null,
+  uploading: row.upload_key ? { name: row.upload_name, size: row.upload_size } : null,
+  poster: row.poster_key ? storage.publicUrl(row.poster_key) : null,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
 })
 
-// Loads the film named in the address, or answers 404 and returns null.
 async function load(req, res) {
   const video = await videos.findById(req.params.id)
   if (!video) fail(res, 404, 'not_found', 'No such video.')
@@ -51,10 +47,8 @@ async function load(req, res) {
 
 const busy = (res, message) => fail(res, 409, 'busy', message)
 
-// ---------------------------------------------------------------- list and details
-
 export async function list(req, res) {
-  const search = text(req.query.q, 100) // optional ?q=... filters by title
+  const search = text(req.query.q, 100)
   const rows = await videos.listAll(search)
   res.json({ videos: rows.map(adminView) })
 }
@@ -74,7 +68,6 @@ export async function create(req, res) {
   }
 
   const base = slugify(typeof body.slug === 'string' && body.slug.trim() ? body.slug : title) || 'film'
-  // "barbarik" taken -> "barbarik-2", "barbarik-3", …
   for (let n = 1; n <= MAX_SLUG_TRIES; n++) {
     const slug = n === 1 ? base : `${base}-${n}`
     const video = await videos.createDraft({ slug, title, ...fields })
@@ -88,7 +81,6 @@ export async function update(req, res) {
   if (!video) return
   const body = req.body || {}
 
-  // collect "column = $n" fragments and their values as each field that was sent is validated
   const set = []
   const args = []
   const put = (column, value) => {
@@ -114,7 +106,6 @@ export async function update(req, res) {
 
   if (body.published !== undefined) {
     if (typeof body.published !== 'boolean') return fail(res, 400, 'bad_published', 'published must be true or false.')
-    // publishing a film that is not ready is allowed: it shows on the site by itself once it is ready
     set.push(body.published ? 'published_at = coalesce(published_at, now())' : 'published_at = null')
   }
 
@@ -125,23 +116,20 @@ export async function update(req, res) {
 export async function remove(req, res) {
   const video = await load(req, res)
   if (!video) return
-  if (video.status === 'processing') return busy(res, 'This film is being processed. Try again when it has finished.')
+  if (video.status === VideoStatus.Processing)
+    return busy(res, 'This film is being processed. Try again when it has finished.')
   await uploads.dropUnfinished(video)
-  // files first: if the storage fails, the film stays in the list and the delete can be tried again
   await uploads.removeAllFiles(video.id)
   await videos.remove(video.id)
   res.json({ deleted: video.id })
 }
 
-// ---------------------------------------------------------------- upload
-
 export async function beginUpload(req, res) {
   const video = await load(req, res)
   if (!video) return
-  if (video.status === 'processing')
+  if (video.status === VideoStatus.Processing)
     return busy(res, 'This film is being processed. Upload a new file when it has finished.')
 
-  // check the file name and size the browser announced before any upload address is handed out
   const name = text(req.body?.filename, 255)
   const size = req.body?.size
   if (!name || !uploads.isVideoFile(name)) {
@@ -181,7 +169,6 @@ export async function completeUpload(req, res) {
   if (!video) return
   if (!video.upload_key) return fail(res, 409, 'no_upload', 'No upload is under way for this film.')
 
-  // a multipart upload has to be joined first, from the receipt (partNumber, etag) of every part
   if (video.upload_id) {
     const count = uploads.partCount(video)
     const parts = req.body?.parts
@@ -190,8 +177,8 @@ export async function completeUpload(req, res) {
     }
     try {
       await uploads.joinParts(video, parts)
-    } catch (err) {
-      console.error(`admin: storage refused to join the parts of video ${video.id}:`, err.message)
+    } catch (error) {
+      console.error(`admin: storage refused to join the parts of video ${video.id}:`, error.message)
       return fail(res, 409, 'upload_incomplete', 'The storage could not join the parts. Upload the file again.')
     }
   }
@@ -209,7 +196,6 @@ export async function completeUpload(req, res) {
     })
   }
 
-  // the file is really there: it becomes this film's source, and the worker picks the film up
   const updated = await videos.finishUpload(video.id)
   await uploads.removeReplacedOriginal(video)
   res.json({ video: adminView(updated) })
@@ -223,13 +209,11 @@ export async function cancelUpload(req, res) {
   res.json({ video: adminView(await videos.clearUpload(video)) })
 }
 
-// Sends the stored original through the worker again. The film leaves the site while it is processed, so this is for
-// a film that failed or whose pieces came out wrong.
 export async function reprocess(req, res) {
   const video = await load(req, res)
   if (!video) return
   if (!video.source_key) return fail(res, 409, 'no_original', 'Upload the film file first.')
-  if (video.status === 'processing' || video.status === 'uploading') {
+  if (video.status === VideoStatus.Processing || video.status === VideoStatus.Uploading) {
     return busy(res, 'This film is busy. Try again when it has finished.')
   }
   res.json({ video: adminView(await videos.queueForProcessing(video.id)) })

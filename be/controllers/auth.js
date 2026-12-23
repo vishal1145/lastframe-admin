@@ -1,5 +1,3 @@
-// Admin sign-in. A correct email + password gets a JWT; every /api/admin request must then carry it as
-// Authorization: Bearer <token>. See services/session.js for the token and services/password.js for the hash.
 import crypto from 'node:crypto'
 import { verifyPassword } from '../services/password.js'
 import { adminConfig, signSession, SESSION_HOURS } from '../services/session.js'
@@ -11,7 +9,6 @@ const MAX_PASSWORD_LENGTH = 200
 const throttle = createLoginThrottle()
 setInterval(() => throttle.sweep(), 60_000).unref()
 
-// equal strings, compared in constant time
 const sameText = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
 export async function login(req, res) {
@@ -27,7 +24,6 @@ export async function login(req, res) {
 
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
   const password = typeof req.body?.password === 'string' ? req.body.password : ''
-  // the password is checked even when the email is wrong, so the answer takes the same time either way
   const passwordOk = password.length <= MAX_PASSWORD_LENGTH && (await verifyPassword(password, admin.passwordHash))
   const emailOk = sameText(email, admin.email)
   if (!passwordOk || !emailOk) {

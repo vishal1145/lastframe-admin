@@ -1,5 +1,3 @@
-// Put in front of every admin route: lets a request through only with a valid admin token
-// (Authorization: Bearer <token>). Sign-in itself is controllers/auth.js; the token is services/session.js.
 import { adminConfig, readSession } from '../services/session.js'
 import { fail, notSetUp } from '../utils/http.js'
 
