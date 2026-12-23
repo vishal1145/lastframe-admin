@@ -8,7 +8,13 @@ const films = [
   { slug: 'snow-gate', title: 'Snow Gate', category: 'Cinematic Short Films', kind: 'Short film', seconds: 276 },
   { slug: 'apnamunshi', title: 'ApnaMunshi', category: 'Product Commercials', kind: 'App ad', seconds: 27 },
   { slug: 'brokergully', title: 'BrokerGully', category: 'Product Commercials', kind: 'App ad', seconds: 42 },
-  { slug: 'the-broken-wheel', title: 'The Broken Wheel', category: 'Cinematic Series', kind: 'Series · Episode 01', seconds: 233 },
+  {
+    slug: 'the-broken-wheel',
+    title: 'The Broken Wheel',
+    category: 'Cinematic Series',
+    kind: 'Series · Episode 01',
+    seconds: 233,
+  },
 ]
 
 let added = 0

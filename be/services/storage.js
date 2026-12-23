@@ -26,7 +26,8 @@ const noSlash = (s) => (s || '').trim().replace(/\/+$/, '')
 // keys come from our own code, but a bad one must never reach outside the store
 const clean = (key) => {
   const k = String(key || '').replace(/^\/+/, '')
-  if (!k || k.includes('\\') || k.split('/').some((p) => p === '' || p === '.' || p === '..')) throw new Error(`storage: bad key "${key}"`)
+  if (!k || k.includes('\\') || k.split('/').some((p) => p === '' || p === '.' || p === '..'))
+    throw new Error(`storage: bad key "${key}"`)
   return k
 }
 // a folder to delete: at least two levels deep ("hls/42/"), so one wrong call can never empty "hls/" or the whole store
@@ -38,9 +39,20 @@ const folder = (prefix) => {
 const urlPath = (key) => clean(key).split('/').map(encodeURIComponent).join('/')
 
 const TYPES = {
-  '.m3u8': 'application/vnd.apple.mpegurl', '.ts': 'video/mp2t', '.m4s': 'video/iso.segment', '.mp4': 'video/mp4', '.mov': 'video/quicktime',
-  '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
-  '.vtt': 'text/vtt', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8',
+  '.m3u8': 'application/vnd.apple.mpegurl',
+  '.ts': 'video/mp2t',
+  '.m4s': 'video/iso.segment',
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
+  '.mkv': 'video/x-matroska',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.vtt': 'text/vtt',
+  '.json': 'application/json',
+  '.txt': 'text/plain; charset=utf-8',
 }
 export const contentTypeFor = (key) => TYPES[path.extname(String(key)).toLowerCase()] || 'application/octet-stream'
 
@@ -78,7 +90,16 @@ async function cloud(cfg) {
     // body: Buffer, string or a readable stream. Large bodies are sent in parts automatically.
     async put(key, body, { contentType, cacheControl } = {}) {
       const Key = clean(key)
-      await new Upload({ client, params: { Bucket, Key, Body: body, ContentType: contentType || contentTypeFor(Key), CacheControl: cacheControl } }).done()
+      await new Upload({
+        client,
+        params: {
+          Bucket,
+          Key,
+          Body: body,
+          ContentType: contentType || contentTypeFor(Key),
+          CacheControl: cacheControl,
+        },
+      }).done()
       return Key
     },
     async downloadTo(key, file) {
@@ -88,27 +109,64 @@ async function cloud(cfg) {
       return file
     },
     async exists(key) {
-      try { await client.send(new s3.HeadObjectCommand({ Bucket, Key: clean(key) })); return true } catch (e) { if (missing(e)) return false; throw e }
+      try {
+        await client.send(new s3.HeadObjectCommand({ Bucket, Key: clean(key) }))
+        return true
+      } catch (e) {
+        if (missing(e)) return false
+        throw e
+      }
     },
     // Opens a stored file for reading: { status, body (a stream), headers } or null when it is not there.
     // range is the browser's Range header, passed through, so seeking in a video works.
     async open(key, range) {
       try {
         const r = await client.send(new s3.GetObjectCommand({ Bucket, Key: clean(key), Range: range || undefined }))
-        return { status: r.ContentRange ? 206 : 200, body: r.Body, headers: { 'Content-Type': r.ContentType, 'Content-Length': r.ContentLength, 'Content-Range': r.ContentRange, 'Cache-Control': r.CacheControl, ETag: r.ETag, 'Accept-Ranges': 'bytes' } }
-      } catch (e) { if (missing(e)) return null; if (e?.name === 'InvalidRange') return { status: 416, body: null, headers: {} }; throw e }
+        return {
+          status: r.ContentRange ? 206 : 200,
+          body: r.Body,
+          headers: {
+            'Content-Type': r.ContentType,
+            'Content-Length': r.ContentLength,
+            'Content-Range': r.ContentRange,
+            'Cache-Control': r.CacheControl,
+            ETag: r.ETag,
+            'Accept-Ranges': 'bytes',
+          },
+        }
+      } catch (e) {
+        if (missing(e)) return null
+        if (e?.name === 'InvalidRange') return { status: 416, body: null, headers: {} }
+        throw e
+      }
     },
     // { size } of a stored file, or null when it is not there
     async stat(key) {
-      try { const r = await client.send(new s3.HeadObjectCommand({ Bucket, Key: clean(key) })); return { size: r.ContentLength } } catch (e) { if (missing(e)) return null; throw e }
+      try {
+        const r = await client.send(new s3.HeadObjectCommand({ Bucket, Key: clean(key) }))
+        return { size: r.ContentLength }
+      } catch (e) {
+        if (missing(e)) return null
+        throw e
+      }
     },
     list,
-    async remove(key) { await client.send(new s3.DeleteObjectCommand({ Bucket, Key: clean(key) })) },
+    async remove(key) {
+      await client.send(new s3.DeleteObjectCommand({ Bucket, Key: clean(key) }))
+    },
     async removePrefix(prefix) {
       const keys = (await list(folder(prefix))).map((o) => o.key)
       for (let i = 0; i < keys.length; i += 1000) {
-        const r = await client.send(new s3.DeleteObjectsCommand({ Bucket, Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })), Quiet: true } }))
-        if (r.Errors?.length) throw new Error(`storage: could not delete ${r.Errors.length} file(s), first: ${r.Errors[0].Key} (${r.Errors[0].Code})`)
+        const r = await client.send(
+          new s3.DeleteObjectsCommand({
+            Bucket,
+            Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })), Quiet: true },
+          }),
+        )
+        if (r.Errors?.length)
+          throw new Error(
+            `storage: could not delete ${r.Errors.length} file(s), first: ${r.Errors[0].Key} (${r.Errors[0].Code})`,
+          )
       }
       return keys.length
     },
@@ -123,27 +181,50 @@ async function cloud(cfg) {
     // Large files, in parts: every part except the last must be at least 5 MB, and there can be at most 10,000 parts.
     async startUpload(key, { contentType } = {}) {
       const Key = clean(key)
-      const r = await client.send(new s3.CreateMultipartUploadCommand({ Bucket, Key, ContentType: contentType || contentTypeFor(Key) }))
+      const r = await client.send(
+        new s3.CreateMultipartUploadCommand({ Bucket, Key, ContentType: contentType || contentTypeFor(Key) }),
+      )
       return r.UploadId
     },
     async partUrl(key, uploadId, partNumber, { expiresIn = 3600 } = {}) {
-      const url = await getSignedUrl(client, new s3.UploadPartCommand({ Bucket, Key: clean(key), UploadId: uploadId, PartNumber: partNumber }), { expiresIn })
+      const url = await getSignedUrl(
+        client,
+        new s3.UploadPartCommand({ Bucket, Key: clean(key), UploadId: uploadId, PartNumber: partNumber }),
+        { expiresIn },
+      )
       return { method: 'PUT', url, headers: {} }
     },
     // parts: [{ partNumber, etag }] - the etag is the ETag header each part upload answered with
     async finishUpload(key, uploadId, parts) {
-      const Parts = [...parts].sort((a, b) => a.partNumber - b.partNumber).map((p) => ({ PartNumber: p.partNumber, ETag: p.etag }))
-      await client.send(new s3.CompleteMultipartUploadCommand({ Bucket, Key: clean(key), UploadId: uploadId, MultipartUpload: { Parts } }))
+      const Parts = [...parts]
+        .sort((a, b) => a.partNumber - b.partNumber)
+        .map((p) => ({ PartNumber: p.partNumber, ETag: p.etag }))
+      await client.send(
+        new s3.CompleteMultipartUploadCommand({
+          Bucket,
+          Key: clean(key),
+          UploadId: uploadId,
+          MultipartUpload: { Parts },
+        }),
+      )
     },
-    async cancelUpload(key, uploadId) { await client.send(new s3.AbortMultipartUploadCommand({ Bucket, Key: clean(key), UploadId: uploadId })) },
+    async cancelUpload(key, uploadId) {
+      await client.send(new s3.AbortMultipartUploadCommand({ Bucket, Key: clean(key), UploadId: uploadId }))
+    },
 
     // The address viewers load a file from (CDN). Use this for HLS: the playlists point at their segments by relative path.
-    publicUrl(key) { return `${base}/${urlPath(key)}` },
+    publicUrl(key) {
+      return `${base}/${urlPath(key)}`
+    },
     // A private, expiring address for ONE file (e.g. downloading an original). Not for HLS playlists: the segments
     // they list would not carry the signature.
-    async signedUrl(key, { expiresIn = 900 } = {}) { return getSignedUrl(client, new s3.GetObjectCommand({ Bucket, Key: clean(key) }), { expiresIn }) },
+    async signedUrl(key, { expiresIn = 900 } = {}) {
+      return getSignedUrl(client, new s3.GetObjectCommand({ Bucket, Key: clean(key) }), { expiresIn })
+    },
     // mounted by the server; only the local store answers requests itself
-    async handle() { return false },
+    async handle() {
+      return false
+    },
   }
 }
 
@@ -158,22 +239,35 @@ function local(cfg) {
     return `exp=${exp}&sig=${sign(kind, what, exp)}`
   }
   const valid = (kind, what, q) => {
-    const exp = +q.get('exp'), sig = q.get('sig') || ''
+    const exp = +q.get('exp'),
+      sig = q.get('sig') || ''
     const want = sign(kind, what, exp)
-    return exp > Date.now() / 1000 && sig.length === want.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))
+    return (
+      exp > Date.now() / 1000 &&
+      sig.length === want.length &&
+      crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))
+    )
   }
   const write = async (to, body) => {
     await fs.promises.mkdir(path.dirname(to), { recursive: true })
     const part = `${to}.${crypto.randomBytes(4).toString('hex')}.part` // never leave a half-written file under the real name
     try {
-      await pipeline(typeof body === 'string' || Buffer.isBuffer(body) ? Readable.from([body]) : body, fs.createWriteStream(part))
+      await pipeline(
+        typeof body === 'string' || Buffer.isBuffer(body) ? Readable.from([body]) : body,
+        fs.createWriteStream(part),
+      )
       await fs.promises.rename(part, to)
-    } catch (e) { await fs.promises.rm(part, { force: true }); throw e }
+    } catch (e) {
+      await fs.promises.rm(part, { force: true })
+      throw e
+    }
   }
   const walk = async (dir, out = []) => {
     for (const e of await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => [])) {
       const p = path.join(dir, e.name)
-      if (e.isDirectory()) { if (p !== tmp) await walk(p, out) } else if (!e.name.endsWith('.part')) out.push(p)
+      if (e.isDirectory()) {
+        if (p !== tmp) await walk(p, out)
+      } else if (!e.name.endsWith('.part')) out.push(p)
     }
     return out
   }
@@ -191,18 +285,28 @@ function local(cfg) {
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Range')
     res.setHeader('Access-Control-Expose-Headers', 'ETag, Content-Length, Content-Range')
   }
-  const end = (res, code, text = '') => { res.statusCode = code; res.end(text) }
+  const end = (res, code, text = '') => {
+    res.statusCode = code
+    res.end(text)
+  }
   const send = async (req, res, key) => {
     const p = file(key)
     const st = await fs.promises.stat(p).catch(() => null)
     if (!st?.isFile()) return end(res, 404, 'not found')
     res.setHeader('Content-Type', contentTypeFor(key))
     res.setHeader('Accept-Ranges', 'bytes')
-    let start = 0, stop = st.size - 1
+    let start = 0,
+      stop = st.size - 1
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '')
     if (m && (m[1] || m[2])) {
-      if (m[1]) { start = +m[1]; if (m[2]) stop = Math.min(+m[2], stop) } else start = Math.max(0, st.size - +m[2])
-      if (start > stop) { res.setHeader('Content-Range', `bytes */${st.size}`); return end(res, 416) }
+      if (m[1]) {
+        start = +m[1]
+        if (m[2]) stop = Math.min(+m[2], stop)
+      } else start = Math.max(0, st.size - +m[2])
+      if (start > stop) {
+        res.setHeader('Content-Range', `bytes */${st.size}`)
+        return end(res, 416)
+      }
       res.statusCode = 206
       res.setHeader('Content-Range', `bytes ${start}-${stop}/${st.size}`)
     }
@@ -212,26 +316,45 @@ function local(cfg) {
   }
 
   return {
-    async put(key, body) { await write(file(key), body); return clean(key) },
-    async downloadTo(key, to) { await fs.promises.mkdir(path.dirname(to), { recursive: true }); await fs.promises.copyFile(file(key), to); return to },
-    async exists(key) { return !!(await fs.promises.stat(file(key)).catch(() => null))?.isFile() },
-    async stat(key) { const st = await fs.promises.stat(file(key)).catch(() => null); return st?.isFile() ? { size: st.size } : null },
+    async put(key, body) {
+      await write(file(key), body)
+      return clean(key)
+    },
+    async downloadTo(key, to) {
+      await fs.promises.mkdir(path.dirname(to), { recursive: true })
+      await fs.promises.copyFile(file(key), to)
+      return to
+    },
+    async exists(key) {
+      return !!(await fs.promises.stat(file(key)).catch(() => null))?.isFile()
+    },
+    async stat(key) {
+      const st = await fs.promises.stat(file(key)).catch(() => null)
+      return st?.isFile() ? { size: st.size } : null
+    },
     list,
-    async remove(key) { await fs.promises.rm(file(key), { force: true }) },
+    async remove(key) {
+      await fs.promises.rm(file(key), { force: true })
+    },
     async removePrefix(prefix) {
       const dir = folder(prefix)
       const found = await list(dir)
       for (const o of found) await fs.promises.rm(file(o.key), { force: true })
       // the folders the files were in, deepest first; rmdir only removes a folder that is empty
       const dirs = new Set()
-      for (const o of found) for (let d = path.posix.dirname(o.key); d.length >= dir.length - 1; d = path.posix.dirname(d)) dirs.add(d)
+      for (const o of found)
+        for (let d = path.posix.dirname(o.key); d.length >= dir.length - 1; d = path.posix.dirname(d)) dirs.add(d)
       for (const d of [...dirs].sort((x, y) => y.length - x.length)) await fs.promises.rmdir(file(d)).catch(() => {})
       return found.length
     },
 
     async uploadUrl(key, { contentType, expiresIn = 900 } = {}) {
       const k = clean(key)
-      return { method: 'PUT', url: `${cfg.url}/_storage/put/${urlPath(k)}?${signed('put', k, expiresIn)}`, headers: { 'Content-Type': contentType || contentTypeFor(k) } }
+      return {
+        method: 'PUT',
+        url: `${cfg.url}/_storage/put/${urlPath(k)}?${signed('put', k, expiresIn)}`,
+        headers: { 'Content-Type': contentType || contentTypeFor(k) },
+      }
     },
     async startUpload(key) {
       clean(key)
@@ -240,26 +363,44 @@ function local(cfg) {
       return id
     },
     async partUrl(key, uploadId, partNumber, { expiresIn = 3600 } = {}) {
-      if (!/^[a-f0-9]{24}$/.test(uploadId) || !(partNumber >= 1 && partNumber <= 10000)) throw new Error('storage: bad upload id or part number')
-      return { method: 'PUT', url: `${cfg.url}/_storage/part/${uploadId}/${partNumber}?${signed('part', `${uploadId}/${partNumber}`, expiresIn)}`, headers: {} }
+      if (!/^[a-f0-9]{24}$/.test(uploadId) || !(partNumber >= 1 && partNumber <= 10000))
+        throw new Error('storage: bad upload id or part number')
+      return {
+        method: 'PUT',
+        url: `${cfg.url}/_storage/part/${uploadId}/${partNumber}?${signed('part', `${uploadId}/${partNumber}`, expiresIn)}`,
+        headers: {},
+      }
     },
     async finishUpload(key, uploadId, parts) {
       if (!/^[a-f0-9]{24}$/.test(uploadId)) throw new Error('storage: bad upload id')
-      const dir = path.join(tmp, uploadId), to = file(key)
+      const dir = path.join(tmp, uploadId),
+        to = file(key)
       await fs.promises.mkdir(path.dirname(to), { recursive: true })
       const part = `${to}.${uploadId}.part`
       try {
         const out = fs.createWriteStream(part)
-        for (const p of [...parts].sort((a, b) => a.partNumber - b.partNumber)) await pipeline(fs.createReadStream(path.join(dir, String(p.partNumber))), out, { end: false })
+        for (const p of [...parts].sort((a, b) => a.partNumber - b.partNumber))
+          await pipeline(fs.createReadStream(path.join(dir, String(p.partNumber))), out, { end: false })
         await new Promise((ok, bad) => out.end((e) => (e ? bad(e) : ok())))
         await fs.promises.rename(part, to)
-      } catch (e) { await fs.promises.rm(part, { force: true }); throw e }
+      } catch (e) {
+        await fs.promises.rm(part, { force: true })
+        throw e
+      }
       await fs.promises.rm(dir, { recursive: true, force: true })
     },
-    async cancelUpload(key, uploadId) { if (/^[a-f0-9]{24}$/.test(uploadId)) await fs.promises.rm(path.join(tmp, uploadId), { recursive: true, force: true }) },
+    async cancelUpload(key, uploadId) {
+      if (/^[a-f0-9]{24}$/.test(uploadId))
+        await fs.promises.rm(path.join(tmp, uploadId), { recursive: true, force: true })
+    },
 
-    publicUrl(key) { return `${cfg.url}/media/${urlPath(key)}` },
-    async signedUrl(key, { expiresIn = 900 } = {}) { const k = clean(key); return `${cfg.url}/_storage/get/${urlPath(k)}?${signed('get', k, expiresIn)}` },
+    publicUrl(key) {
+      return `${cfg.url}/media/${urlPath(key)}`
+    },
+    async signedUrl(key, { expiresIn = 900 } = {}) {
+      const k = clean(key)
+      return `${cfg.url}/_storage/get/${urlPath(k)}?${signed('get', k, expiresIn)}`
+    },
 
     // Mount on the server before its own routes: `if (await storage.handle(req, res)) return`. Answers the addresses above.
     async handle(req, res) {
@@ -267,21 +408,34 @@ function local(cfg) {
       const m = /^\/(media|_storage\/put|_storage\/get|_storage\/part)\/(.+)$/.exec(u.pathname)
       if (!m) return false
       cors(res)
-      if (req.method === 'OPTIONS') { end(res, 204); return true }
+      if (req.method === 'OPTIONS') {
+        end(res, 204)
+        return true
+      }
       try {
         const rest = decodeURIComponent(m[2])
         if (m[1] === 'media') {
-          if (req.method !== 'GET' && req.method !== 'HEAD') end(res, 405); else await send(req, res, clean(rest))
+          if (req.method !== 'GET' && req.method !== 'HEAD') end(res, 405)
+          else await send(req, res, clean(rest))
         } else if (m[1] === '_storage/get') {
-          if (!valid('get', clean(rest), u.searchParams)) end(res, 403, 'link expired or not valid'); else await send(req, res, rest)
+          if (!valid('get', clean(rest), u.searchParams)) end(res, 403, 'link expired or not valid')
+          else await send(req, res, rest)
         } else if (m[1] === '_storage/put') {
           if (req.method !== 'PUT') end(res, 405)
           else if (!valid('put', clean(rest), u.searchParams)) end(res, 403, 'link expired or not valid')
-          else { await write(file(rest), req); end(res, 200) }
+          else {
+            await write(file(rest), req)
+            end(res, 200)
+          }
         } else {
           const [id, n] = rest.split('/')
           if (req.method !== 'PUT') end(res, 405)
-          else if (!/^[a-f0-9]{24}$/.test(id) || !/^\d{1,5}$/.test(n || '') || !valid('part', `${id}/${n}`, u.searchParams)) end(res, 403, 'link expired or not valid')
+          else if (
+            !/^[a-f0-9]{24}$/.test(id) ||
+            !/^\d{1,5}$/.test(n || '') ||
+            !valid('part', `${id}/${n}`, u.searchParams)
+          )
+            end(res, 403, 'link expired or not valid')
           else if (!fs.existsSync(path.join(tmp, id))) end(res, 404, 'no such upload')
           else {
             const p = path.join(tmp, id, n)
@@ -292,7 +446,10 @@ function local(cfg) {
             end(res, 200)
           }
         }
-      } catch (e) { if (!res.headersSent) end(res, 400, 'bad request'); else res.destroy() }
+      } catch {
+        if (!res.headersSent) end(res, 400, 'bad request')
+        else res.destroy()
+      }
       return true
     },
   }
@@ -301,17 +458,26 @@ function local(cfg) {
 // ---------------------------------------------------------------- pick the store named in .env
 async function make() {
   if (PROVIDER === 's3') {
-    const region = need('S3_REGION'), bucket = need('S3_BUCKET')
+    const region = need('S3_REGION'),
+      bucket = need('S3_BUCKET')
     return cloud({
-      region, bucket, accessKeyId: need('S3_ACCESS_KEY_ID'), secretAccessKey: need('S3_SECRET_ACCESS_KEY'),
-      endpoint: noSlash(env.S3_ENDPOINT), pathStyle: env.S3_FORCE_PATH_STYLE === '1', // both only for S3-compatible test servers
-      publicUrl: noSlash(env.S3_PUBLIC_URL), fallbackUrl: `https://${bucket}.s3.${region}.amazonaws.com`,
+      region,
+      bucket,
+      accessKeyId: need('S3_ACCESS_KEY_ID'),
+      secretAccessKey: need('S3_SECRET_ACCESS_KEY'),
+      endpoint: noSlash(env.S3_ENDPOINT),
+      pathStyle: env.S3_FORCE_PATH_STYLE === '1', // both only for S3-compatible test servers
+      publicUrl: noSlash(env.S3_PUBLIC_URL),
+      fallbackUrl: `https://${bucket}.s3.${region}.amazonaws.com`,
     })
   }
   if (PROVIDER === 'r2') {
     const account = need('R2_ACCOUNT_ID')
     return cloud({
-      region: 'auto', bucket: need('R2_BUCKET'), accessKeyId: need('R2_ACCESS_KEY_ID'), secretAccessKey: need('R2_SECRET_ACCESS_KEY'),
+      region: 'auto',
+      bucket: need('R2_BUCKET'),
+      accessKeyId: need('R2_ACCESS_KEY_ID'),
+      secretAccessKey: need('R2_SECRET_ACCESS_KEY'),
       endpoint: `https://${account}.r2.cloudflarestorage.com`,
       publicUrl: need('R2_PUBLIC_URL').replace(/\/+$/, ''), // R2 buckets have no public address of their own
     })
@@ -333,6 +499,8 @@ export const storage = {
   provider: PROVIDER,
   ...store,
   // upload a file from this computer's disk (the worker's FFmpeg output)
-  putFile(key, file, opts) { return store.put(key, fs.createReadStream(file), opts) },
+  putFile(key, file, opts) {
+    return store.put(key, fs.createReadStream(file), opts)
+  },
 }
 export default storage

@@ -3,7 +3,8 @@ import './env.js'
 import pg from 'pg'
 
 const url = (process.env.DATABASE_URL || '').trim()
-if (!url) throw new Error('db: DATABASE_URL is empty in server/.env (e.g. postgres://lastframe:password@localhost:5432/lastframe)')
+if (!url)
+  throw new Error('db: DATABASE_URL is empty in be/.env (e.g. postgres://lastframe:password@localhost:5432/lastframe)')
 
 // bigint columns (ids) arrive as JS numbers instead of strings; our ids stay far below 2^53
 pg.types.setTypeParser(20, (v) => Number(v))

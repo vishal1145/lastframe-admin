@@ -8,7 +8,10 @@ import admin from './routes/admin.js'
 
 const PORT = Number(process.env.PORT) || 8787
 // The sites allowed to call this API from a browser, comma-separated. Anything else gets no CORS headers.
-const ORIGINS = (process.env.CORS_ORIGINS || 'http://localhost:5173').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean)
+const ORIGINS = (process.env.CORS_ORIGINS || 'http://localhost:5173')
+  .split(',')
+  .map((s) => s.trim().replace(/\/+$/, ''))
+  .filter(Boolean)
 
 const app = express()
 app.disable('x-powered-by')
@@ -17,7 +20,11 @@ if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PRO
 
 // STORAGE_PROVIDER=local only: this server also hands out the files and takes the uploads (S3 / R2 do that themselves)
 app.use(async (req, res, next) => {
-  try { if (await storage.handle(req, res)) return } catch (err) { return next(err) }
+  try {
+    if (await storage.handle(req, res)) return
+  } catch (err) {
+    return next(err)
+  }
   next()
 })
 
@@ -29,7 +36,11 @@ if (process.env.MEDIA_PROXY === '1' && PROVIDER !== 'local') {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next()
     res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Content-Length, Content-Range' })
     let key
-    try { key = decodeURIComponent(req.path.slice(1)) } catch { return res.status(400).end() }
+    try {
+      key = decodeURIComponent(req.path.slice(1))
+    } catch {
+      return res.status(400).end()
+    }
     // only the finished stream files; the originals stay unreachable
     if (!/^hls\/[\w.-]+(\/[\w.-]+)+$/.test(key) || key.includes('..')) return res.status(404).end()
     try {
@@ -37,11 +48,16 @@ if (process.env.MEDIA_PROXY === '1' && PROVIDER !== 'local') {
       if (!f) return res.status(404).end()
       for (const [k, v] of Object.entries(f.headers)) if (v != null) res.set(k, String(v))
       res.status(f.status)
-      if (req.method === 'HEAD' || !f.body) { f.body?.destroy?.(); return res.end() }
+      if (req.method === 'HEAD' || !f.body) {
+        f.body?.destroy?.()
+        return res.end()
+      }
       f.body.on('error', () => res.destroy())
       res.on('close', () => f.body.destroy?.())
       f.body.pipe(res)
-    } catch (err) { next(err) }
+    } catch (err) {
+      next(err)
+    }
   })
 }
 
@@ -51,7 +67,11 @@ app.use((req, res, next) => {
   if (origin && ORIGINS.includes(origin)) {
     res.set('Access-Control-Allow-Origin', origin)
     if (req.method === 'OPTIONS') {
-      res.set({ 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '600' })
+      res.set({
+        'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Access-Control-Max-Age': '600',
+      })
       return res.status(204).end()
     }
   }
@@ -78,11 +98,29 @@ app.use((err, req, res, next) => {
   if (res.headersSent) return next(err)
   const status = err.status >= 400 && err.status < 500 ? err.status : 500
   if (status === 500) console.error(`${req.method} ${req.originalUrl}:`, err)
-  res.status(status).json(status === 500 ? { error: 'server_error', message: 'Something went wrong.' } : { error: 'bad_request', message: 'The request could not be read.' })
+  res
+    .status(status)
+    .json(
+      status === 500
+        ? { error: 'server_error', message: 'Something went wrong.' }
+        : { error: 'bad_request', message: 'The request could not be read.' },
+    )
 })
 
-const server = app.listen(PORT, (err) => !err && console.log(`Last Frame API on http://localhost:${PORT}  (storage: ${PROVIDER}; allowed sites: ${ORIGINS.join(', ')})`))
-server.on('error', (err) => { console.error(err.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Stop the other program or set PORT in server/.env.` : err); process.exit(1) })
+const server = app.listen(
+  PORT,
+  (err) =>
+    !err &&
+    console.log(
+      `Last Frame API on http://localhost:${PORT}  (storage: ${PROVIDER}; allowed sites: ${ORIGINS.join(', ')})`,
+    ),
+)
+server.on('error', (err) => {
+  console.error(
+    err.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Stop the other program or set PORT in be/.env.` : err,
+  )
+  process.exit(1)
+})
 
 // finish the requests in hand, then stop
 for (const sig of ['SIGINT', 'SIGTERM']) {

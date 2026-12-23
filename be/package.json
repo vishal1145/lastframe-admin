@@ -14,7 +14,11 @@
     "db:migrate": "node scripts/migrate.js",
     "db:seed": "node scripts/seed.js",
     "storage:check": "node scripts/storage-check.js",
-    "admin:set": "node scripts/admin-set.js"
+    "admin:set": "node scripts/admin-set.js",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1192.0",
@@ -23,5 +27,11 @@
     "express": "^5.3.0",
     "jose": "^6.3.1",
     "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3"
   }
 }

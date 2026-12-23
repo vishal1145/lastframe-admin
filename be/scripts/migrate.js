@@ -12,9 +12,14 @@ let failed = false
 try {
   // one migrator at a time, even if two servers start together
   await client.query('select pg_advisory_lock(727001)')
-  await client.query('create table if not exists schema_migrations (name text primary key, run_at timestamptz not null default now())')
+  await client.query(
+    'create table if not exists schema_migrations (name text primary key, run_at timestamptz not null default now())',
+  )
   const done = new Set((await client.query('select name from schema_migrations')).rows.map((r) => r.name))
-  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()
+  const files = fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort()
   let ran = 0
   for (const name of files) {
     if (done.has(name)) continue
@@ -26,7 +31,7 @@ try {
       await client.query('commit')
     } catch (err) {
       await client.query('rollback')
-      throw new Error(`${name}: ${err.message}`)
+      throw new Error(`${name}: ${err.message}`, { cause: err })
     }
     console.log(`  ran   ${name}`)
     ran++

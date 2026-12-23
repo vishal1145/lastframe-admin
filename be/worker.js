@@ -19,10 +19,10 @@ import storage, { contentTypeFor } from './services/storage.js'
 const env = process.env
 const WORK_DIR = path.resolve(env.WORK_DIR || path.join(os.tmpdir(), 'lastframe-work'))
 const POLL_MS = (Number(env.WORKER_POLL_SECONDS) || 5) * 1000
-const PRESET = env.FFMPEG_PRESET || 'fast'   // x264 speed: ultrafast … veryfast, faster, fast, medium, slow (slower = smaller files)
-const SEGMENT = 4                            // seconds per piece
+const PRESET = env.FFMPEG_PRESET || 'fast' // x264 speed: ultrafast … veryfast, faster, fast, medium, slow (slower = smaller files)
+const SEGMENT = 4 // seconds per piece
 const MAX_ATTEMPTS = 3
-const STALE_MINUTES = 5                      // a 'processing' film whose worker has been silent this long is taken over
+const STALE_MINUTES = 5 // a 'processing' film whose worker has been silent this long is taken over
 const FFMPEG = env.FFMPEG_PATH || 'ffmpeg'
 const FFPROBE = env.FFPROBE_PATH || 'ffprobe'
 
@@ -45,19 +45,32 @@ function run(cmd, args, { onLine } = {}) {
   return new Promise((ok, bad) => {
     const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] })
     if (current) current.child = child
-    let out = '', err = '', rest = ''
+    let out = '',
+      err = '',
+      rest = ''
     child.stdout.on('data', (d) => {
-      if (!onLine) { out += d; return }
+      if (!onLine) {
+        out += d
+        return
+      }
       const lines = (rest + d).split('\n')
       rest = lines.pop()
       lines.forEach(onLine)
     })
-    child.stderr.on('data', (d) => { err = (err + d).slice(-4000) })
-    child.on('error', (e) => bad(new Error(e.code === 'ENOENT' ? `${cmd} is not installed (sudo apt install ffmpeg)` : e.message)))
+    child.stderr.on('data', (d) => {
+      err = (err + d).slice(-4000)
+    })
+    child.on('error', (e) =>
+      bad(new Error(e.code === 'ENOENT' ? `${cmd} is not installed (sudo apt install ffmpeg)` : e.message)),
+    )
     child.on('close', (code, signal) => {
       if (current) current.child = null
       if (code === 0) return ok(out)
-      const e = new Error(signal ? `${cmd} was stopped` : `${cmd} failed: ${err.trim().split('\n').slice(-3).join(' | ') || `exit ${code}`}`)
+      const e = new Error(
+        signal
+          ? `${cmd} was stopped`
+          : `${cmd} failed: ${err.trim().split('\n').slice(-3).join(' | ') || `exit ${code}`}`,
+      )
       e.stopped = !!signal
       bad(e)
     })
@@ -66,18 +79,31 @@ function run(cmd, args, { onLine } = {}) {
 
 async function probe(file) {
   let j
-  try { j = JSON.parse(await run(FFPROBE, ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file])) } catch (e) {
+  try {
+    j = JSON.parse(await run(FFPROBE, ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file]))
+  } catch (e) {
     if (e.stopped || /not installed/.test(e.message)) throw e
-    throw new Error('This file cannot be read as a video. It may be damaged or cut short: export it again and upload it.')
+    throw new Error(
+      'This file cannot be read as a video. It may be damaged or cut short: export it again and upload it.',
+      { cause: e },
+    )
   }
   const v = j.streams.find((s) => s.codec_type === 'video' && s.disposition?.attached_pic !== 1)
   if (!v) throw new Error('This file has no video in it.')
   // phones store upright video as a sideways picture plus a "rotate" note; ffmpeg turns it while encoding
-  const rot = Math.abs(Number(v.side_data_list?.find((s) => s.rotation !== undefined)?.rotation ?? v.tags?.rotate ?? 0)) % 180
+  const rot =
+    Math.abs(Number(v.side_data_list?.find((s) => s.rotation !== undefined)?.rotation ?? v.tags?.rotate ?? 0)) % 180
   const [w, h] = rot === 90 ? [v.height, v.width] : [v.width, v.height]
   const duration = Number(j.format.duration) || Number(v.duration) || 0
   if (!(duration > 0) || !(w > 0) || !(h > 0)) throw new Error('Could not read the length or size of this video.')
-  return { width: w, height: h, duration, hasAudio: j.streams.some((s) => s.codec_type === 'audio'), profile: v.profile, level: v.level }
+  return {
+    width: w,
+    height: h,
+    duration,
+    hasAudio: j.streams.some((s) => s.codec_type === 'audio'),
+    profile: v.profile,
+    level: v.level,
+  }
 }
 
 // ---------------------------------------------------------------- the steps
@@ -86,38 +112,95 @@ async function probe(file) {
 function rungs(src) {
   const short = Math.min(src.width, src.height)
   const sides = LADDER.filter((r) => r.side <= short)
-  if (!sides.length || (short > sides[0].side * 1.15 && short < LADDER[0].side)) { // larger than the top step (4K) is brought down to it
+  if (!sides.length || (short > sides[0].side * 1.15 && short < LADDER[0].side)) {
+    // larger than the top step (4K) is brought down to it
     const above = [...LADDER].reverse().find((r) => r.side >= short) || LADDER[0]
-    sides.unshift({ ...above, side: short, maxrate: Math.round(above.maxrate * Math.min(1, (short / above.side) ** 1.5)) })
+    sides.unshift({
+      ...above,
+      side: short,
+      maxrate: Math.round(above.maxrate * Math.min(1, (short / above.side) ** 1.5)),
+    })
   }
   return sides.map((r) => {
     const k = r.side / short
-    return { ...r, name: `${r.side}p`, width: k === 1 ? even(src.width) : even(src.width * k), height: k === 1 ? even(src.height) : even(src.height * k) }
+    return {
+      ...r,
+      name: `${r.side}p`,
+      width: k === 1 ? even(src.width) : even(src.width * k),
+      height: k === 1 ? even(src.height) : even(src.height * k),
+    }
   })
 }
 
 async function encodeRung(srcFile, src, r, dir, onProgress) {
   await fs.promises.mkdir(dir, { recursive: true })
   const args = [
-    '-v', 'error', '-nostdin', '-y', '-i', srcFile,
-    '-map', '0:v:0', ...(src.hasAudio ? ['-map', '0:a:0'] : []),
-    '-vf', `scale=${r.width}:${r.height}:flags=lanczos,setsar=1`,
-    '-c:v', 'libx264', '-preset', PRESET, '-profile:v', 'high', '-pix_fmt', 'yuv420p',
-    '-crf', '21', '-maxrate', `${r.maxrate}k`, '-bufsize', `${r.maxrate * 2}k`,
+    '-v',
+    'error',
+    '-nostdin',
+    '-y',
+    '-i',
+    srcFile,
+    '-map',
+    '0:v:0',
+    ...(src.hasAudio ? ['-map', '0:a:0'] : []),
+    '-vf',
+    `scale=${r.width}:${r.height}:flags=lanczos,setsar=1`,
+    '-c:v',
+    'libx264',
+    '-preset',
+    PRESET,
+    '-profile:v',
+    'high',
+    '-pix_fmt',
+    'yuv420p',
+    '-crf',
+    '21',
+    '-maxrate',
+    `${r.maxrate}k`,
+    '-bufsize',
+    `${r.maxrate * 2}k`,
     // a keyframe exactly every SEGMENT seconds in every quality, so the player can switch quality at any piece
-    '-force_key_frames', `expr:gte(t,n_forced*${SEGMENT})`, '-sc_threshold', '0',
+    '-force_key_frames',
+    `expr:gte(t,n_forced*${SEGMENT})`,
+    '-sc_threshold',
+    '0',
     ...(src.hasAudio ? ['-c:a', 'aac', '-b:a', `${r.audio}k`, '-ac', '2', '-ar', '48000'] : []),
-    '-f', 'hls', '-hls_time', String(SEGMENT), '-hls_playlist_type', 'vod', '-hls_flags', 'independent_segments',
-    '-hls_segment_type', 'fmp4', '-hls_fmp4_init_filename', 'init.mp4', '-hls_segment_filename', path.join(dir, 's%05d.m4s'),
-    '-progress', 'pipe:1', path.join(dir, 'index.m3u8'),
+    '-f',
+    'hls',
+    '-hls_time',
+    String(SEGMENT),
+    '-hls_playlist_type',
+    'vod',
+    '-hls_flags',
+    'independent_segments',
+    '-hls_segment_type',
+    'fmp4',
+    '-hls_fmp4_init_filename',
+    'init.mp4',
+    '-hls_segment_filename',
+    path.join(dir, 's%05d.m4s'),
+    '-progress',
+    'pipe:1',
+    path.join(dir, 'index.m3u8'),
   ]
-  await run(FFMPEG, args, { onLine: (l) => { const m = /^out_time_us=(\d+)/.exec(l); if (m) onProgress(Math.min(1, Number(m[1]) / 1e6 / src.duration)) } })
+  await run(FFMPEG, args, {
+    onLine: (l) => {
+      const m = /^out_time_us=(\d+)/.exec(l)
+      if (m) onProgress(Math.min(1, Number(m[1]) / 1e6 / src.duration))
+    },
+  })
 
   // what really came out: the codec name and the bitrate the master playlist must announce
-  const p = JSON.parse(await run(FFPROBE, ['-v', 'error', '-print_format', 'json', '-show_streams', path.join(dir, 'index.m3u8')]))
+  const p = JSON.parse(
+    await run(FFPROBE, ['-v', 'error', '-print_format', 'json', '-show_streams', path.join(dir, 'index.m3u8')]),
+  )
   const v = p.streams.find((s) => s.codec_type === 'video')
   const profile = { High: '6400', Main: '4D40', 'Constrained Baseline': '42E0', Baseline: '4200' }[v.profile] || '6400'
-  const codecs = [`avc1.${profile}${Number(v.level).toString(16).padStart(2, '0').toUpperCase()}`, ...(src.hasAudio ? ['mp4a.40.2'] : [])].join(',')
+  const codecs = [
+    `avc1.${profile}${Number(v.level).toString(16).padStart(2, '0').toUpperCase()}`,
+    ...(src.hasAudio ? ['mp4a.40.2'] : []),
+  ].join(',')
   const playlist = await fs.promises.readFile(path.join(dir, 'index.m3u8'), 'utf8')
   const lines = playlist.split('\n')
   let peak = 0
@@ -134,7 +217,13 @@ async function encodeRung(srcFile, src, r, dir, onProgress) {
   }
   if (!seconds) throw new Error(`ffmpeg made no pieces for ${r.name}`)
   const avg = (bytes * 8) / seconds
-  return { ...r, codecs, bandwidth: Math.ceil(Math.max(peak, avg)), average: Math.ceil(avg), frameRate: v.avg_frame_rate }
+  return {
+    ...r,
+    codecs,
+    bandwidth: Math.ceil(Math.max(peak, avg)),
+    average: Math.ceil(avg),
+    frameRate: v.avg_frame_rate,
+  }
 }
 
 function master(done) {
@@ -143,11 +232,16 @@ function master(done) {
     const [a, b] = String(f).split('/').map(Number)
     return b ? (a / b).toFixed(3) : null
   }
-  return ['#EXTM3U', '#EXT-X-VERSION:7', '#EXT-X-INDEPENDENT-SEGMENTS',
+  return [
+    '#EXTM3U',
+    '#EXT-X-VERSION:7',
+    '#EXT-X-INDEPENDENT-SEGMENTS',
     ...done.flatMap((r) => [
       `#EXT-X-STREAM-INF:BANDWIDTH=${r.bandwidth},AVERAGE-BANDWIDTH=${r.average},RESOLUTION=${r.width}x${r.height},CODECS="${r.codecs}"${fps(r.frameRate) ? `,FRAME-RATE=${fps(r.frameRate)}` : ''}`,
       `${r.name}/index.m3u8`,
-    ]), ''].join('\n')
+    ]),
+    '',
+  ].join('\n')
 }
 
 async function extras(srcFile, src, dir) {
@@ -158,11 +252,57 @@ async function extras(srcFile, src, dir) {
   }
   // the poster: one frame from a little way in (the very first frame is often black)
   const at = Math.min(src.duration * 0.15, 8)
-  await run(FFMPEG, ['-v', 'error', '-nostdin', '-y', '-ss', at.toFixed(2), '-i', srcFile, '-frames:v', '1', '-vf', fit(720), '-q:v', '3', path.join(dir, 'poster.jpg')])
-  // the preview: up to 10 silent seconds, small, made to start playing at once
-  const from = src.duration > 20 ? Math.min(5, src.duration * 0.1) : 0
-  await run(FFMPEG, ['-v', 'error', '-nostdin', '-y', '-ss', from.toFixed(2), '-i', srcFile, '-t', '10', '-an', '-vf', fit(540),
-    '-c:v', 'libx264', '-preset', PRESET, '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-crf', '26', '-movflags', '+faststart', path.join(dir, 'clip.mp4')])
+  await run(FFMPEG, [
+    '-v',
+    'error',
+    '-nostdin',
+    '-y',
+    '-ss',
+    at.toFixed(2),
+    '-i',
+    srcFile,
+    '-frames:v',
+    '1',
+    '-vf',
+    fit(720),
+    '-q:v',
+    '3',
+    path.join(dir, 'poster.jpg'),
+  ])
+  // the card's preview loop: silent, quick to start. A short film (an ad, ≤40 s) becomes its OWN whole self here, at a
+  // higher resolution, so the site plays the full ad on the card without streaming — a plain muted loop autoplays in
+  // every browser, while a streamed card does not (Chrome/Safari block it). A longer film gets up to 10 s from a little in.
+  const shortFilm = src.duration <= 40
+  const from = shortFilm ? 0 : src.duration > 20 ? Math.min(5, src.duration * 0.1) : 0
+  const clipSecs = shortFilm ? Math.ceil(src.duration) : 10
+  await run(FFMPEG, [
+    '-v',
+    'error',
+    '-nostdin',
+    '-y',
+    '-ss',
+    from.toFixed(2),
+    '-i',
+    srcFile,
+    '-t',
+    String(clipSecs),
+    '-an',
+    '-vf',
+    fit(shortFilm ? 720 : 540),
+    '-c:v',
+    'libx264',
+    '-preset',
+    PRESET,
+    '-profile:v',
+    'high',
+    '-pix_fmt',
+    'yuv420p',
+    '-crf',
+    '26',
+    '-movflags',
+    '+faststart',
+    path.join(dir, 'clip.mp4'),
+  ])
 }
 
 async function uploadDir(dir, prefix) {
@@ -206,7 +346,10 @@ async function process1(v) {
   let pct = 0
   // every 5 s: mark "this worker is still alive" and save the progress %, so another worker knows not to take over
   const beat = setInterval(() => {
-    query("update videos set processing_beat = now(), progress = $2 where id = $1 and status = 'processing'", [v.id, Math.round(pct)]).catch(() => {})
+    query("update videos set processing_beat = now(), progress = $2 where id = $1 and status = 'processing'", [
+      v.id,
+      Math.round(pct),
+    ]).catch(() => {})
   }, 5000)
   try {
     await fs.promises.rm(dir, { recursive: true, force: true })
@@ -216,7 +359,10 @@ async function process1(v) {
     const need = (v.source_size || 0) * 3 + 200 * 1024 * 1024
     const fsStat = await fs.promises.statfs(dir)
     const free = fsStat.bavail * fsStat.bsize
-    if (free < need) throw new Error(`Not enough free disk space to process this film: ${(need / 1e9).toFixed(1)} GB needed in ${WORK_DIR}, ${(free / 1e9).toFixed(1)} GB free.`)
+    if (free < need)
+      throw new Error(
+        `Not enough free disk space to process this film: ${(need / 1e9).toFixed(1)} GB needed in ${WORK_DIR}, ${(free / 1e9).toFixed(1)} GB free.`,
+      )
 
     const srcFile = path.join(dir, `source${path.extname(v.source_key)}`)
     log(`#${v.id} "${v.title}": downloading the original (${((v.source_size || 0) / 1e6).toFixed(0)} MB)`)
@@ -224,7 +370,9 @@ async function process1(v) {
     pct = 5
     const src = await probe(srcFile)
     const list = rungs(src)
-    log(`#${v.id}: ${src.width}x${src.height}, ${src.duration.toFixed(1)} s${src.hasAudio ? '' : ', no sound'} -> ${list.map((r) => r.name).join(', ')}`)
+    log(
+      `#${v.id}: ${src.width}x${src.height}, ${src.duration.toFixed(1)} s${src.hasAudio ? '' : ', no sound'} -> ${list.map((r) => r.name).join(', ')}`,
+    )
 
     const out = path.join(dir, 'out')
     // bigger pictures take longer: share the 5-90 % of the bar by pixel count
@@ -234,9 +382,15 @@ async function process1(v) {
     let before = 0
     for (const [i, r] of list.entries()) {
       const t = Date.now()
-      done.push(await encodeRung(srcFile, src, r, path.join(out, r.name), (f) => { pct = 5 + 85 * ((before + f * weight[i]) / total) }))
+      done.push(
+        await encodeRung(srcFile, src, r, path.join(out, r.name), (f) => {
+          pct = 5 + 85 * ((before + f * weight[i]) / total)
+        }),
+      )
       before += weight[i]
-      log(`#${v.id}: ${r.name} done in ${((Date.now() - t) / 1000).toFixed(0)} s (${(done.at(-1).average / 1000).toFixed(0)} kbit/s)`)
+      log(
+        `#${v.id}: ${r.name} done in ${((Date.now() - t) / 1000).toFixed(0)} s (${(done.at(-1).average / 1000).toFixed(0)} kbit/s)`,
+      )
     }
     await fs.promises.writeFile(path.join(out, 'master.m3u8'), master(done))
     await extras(srcFile, src, out)
@@ -252,13 +406,28 @@ async function process1(v) {
       `update videos set status = 'ready', error = null, progress = null, processing_beat = null,
          hls_key = $2, poster_key = $3, clip_key = $4, duration_seconds = $5, width = $6, height = $7
        where id = $1 and status = 'processing' and source_key = $8 returning id`,
-      [v.id, `${prefix}/master.m3u8`, `${prefix}/poster.jpg`, `${prefix}/clip.mp4`, Math.round(src.duration), src.width, src.height, v.source_key],
+      [
+        v.id,
+        `${prefix}/master.m3u8`,
+        `${prefix}/poster.jpg`,
+        `${prefix}/clip.mp4`,
+        Math.round(src.duration),
+        src.width,
+        src.height,
+        v.source_key,
+      ],
     )
-    if (!r.rowCount) { await storage.removePrefix(`${prefix}/`).catch(() => {}); throw Object.assign(new Error('the film changed while it was being processed'), { quiet: true }) }
+    if (!r.rowCount) {
+      await storage.removePrefix(`${prefix}/`).catch(() => {})
+      throw Object.assign(new Error('the film changed while it was being processed'), { quiet: true })
+    }
     log(`#${v.id}: ready, ${count} files in ${prefix}/`)
     // the pieces of an earlier processing of this film
     const old = v.hls_key && path.posix.dirname(v.hls_key)
-    if (old && old !== prefix && old.startsWith(`hls/${v.id}/`)) await storage.removePrefix(`${old}/`).catch((e) => log(`#${v.id}: could not remove the old pieces in ${old}: ${e.message}`))
+    if (old && old !== prefix && old.startsWith(`hls/${v.id}/`))
+      await storage
+        .removePrefix(`${old}/`)
+        .catch((e) => log(`#${v.id}: could not remove the old pieces in ${old}: ${e.message}`))
   } finally {
     clearInterval(beat)
     await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {})
@@ -282,10 +451,20 @@ async function loop() {
   log(`worker started (storage: ${storage.provider}, work folder: ${WORK_DIR}, x264 preset: ${PRESET})`)
   while (!stopping) {
     let v
-    try { v = await claim() } catch (e) { log('cannot reach the database:', e.message) }
-    if (!v) { await new Promise((r) => setTimeout(r, POLL_MS)); continue }
+    try {
+      v = await claim()
+    } catch (e) {
+      log('cannot reach the database:', e.message)
+    }
+    if (!v) {
+      await new Promise((r) => setTimeout(r, POLL_MS))
+      continue
+    }
     if (v.attempts > MAX_ATTEMPTS) {
-      await query(`update videos set status = 'failed', progress = null, processing_beat = null, error = $2 where id = $1`, [v.id, `Processing was started ${MAX_ATTEMPTS} times and never finished.`])
+      await query(
+        `update videos set status = 'failed', progress = null, processing_beat = null, error = $2 where id = $1`,
+        [v.id, `Processing was started ${MAX_ATTEMPTS} times and never finished.`],
+      )
       continue
     }
     current = { id: v.id, child: null }
@@ -294,11 +473,17 @@ async function loop() {
     } catch (e) {
       if (stopping) {
         // being shut down: hand the film back so the next worker start picks it up
-        await query(`update videos set status = 'uploaded', progress = null, processing_beat = null, attempts = greatest(attempts - 1, 0) where id = $1 and status = 'processing'`, [v.id]).catch(() => {})
+        await query(
+          `update videos set status = 'uploaded', progress = null, processing_beat = null, attempts = greatest(attempts - 1, 0) where id = $1 and status = 'processing'`,
+          [v.id],
+        ).catch(() => {})
         log(`#${v.id}: stopped, put back in the queue`)
       } else if (!e.quiet) {
         log(`#${v.id}: FAILED: ${e.message}`)
-        await query(`update videos set status = 'failed', progress = null, processing_beat = null, error = $2 where id = $1 and status = 'processing'`, [v.id, String(e.message).slice(0, 1000)]).catch(() => {})
+        await query(
+          `update videos set status = 'failed', progress = null, processing_beat = null, error = $2 where id = $1 and status = 'processing'`,
+          [v.id, String(e.message).slice(0, 1000)],
+        ).catch(() => {})
       }
     }
     current = null

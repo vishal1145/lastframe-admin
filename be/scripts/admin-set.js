@@ -1,25 +1,39 @@
 // Sets (or changes) the admin's email and password. Run: npm run admin:set
-// Writes ADMIN_EMAIL, ADMIN_PASSWORD_HASH and, the first time, JWT_SECRET into server/.env. The password itself is
+// Writes ADMIN_EMAIL, ADMIN_PASSWORD_HASH and, the first time, JWT_SECRET into be/.env. The password itself is
 // not stored anywhere, only its hash. Restart the server afterwards.
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 import readline from 'node:readline'
 import { Writable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
-import { hashPassword } from '../middleware/auth.js'
+import { hashPassword } from '../services/password.js'
 
 const file = fileURLToPath(new URL('../.env', import.meta.url))
-if (!fs.existsSync(file)) { console.error('server/.env is missing. First: cp .env.example .env'); process.exit(1) }
-if (!process.stdin.isTTY) { console.error('Run this in a terminal, so the password can be typed without showing.'); process.exit(1) }
+if (!fs.existsSync(file)) {
+  console.error('be/.env is missing. First: cp .env.example .env')
+  process.exit(1)
+}
+if (!process.stdin.isTTY) {
+  console.error('Run this in a terminal, so the password can be typed without showing.')
+  process.exit(1)
+}
 
 // what is typed is echoed through this stream, which goes quiet while a password is being typed
 let hidden = false
-const out = new Writable({ write(chunk, enc, done) { if (!hidden) process.stdout.write(chunk); done() } })
+const out = new Writable({
+  write(chunk, enc, done) {
+    if (!hidden) process.stdout.write(chunk)
+    done()
+  },
+})
 const rl = readline.createInterface({ input: process.stdin, output: out, terminal: true })
 // lines are queued, so one typed (or pasted) ahead of its question is not lost
-const lines = [], waiting = []
+const lines = [],
+  waiting = []
 rl.on('line', (l) => (waiting.length ? waiting.shift()(l) : lines.push(l)))
-rl.on('close', () => { for (const w of waiting) w(null) })
+rl.on('close', () => {
+  for (const w of waiting) w(null)
+})
 const ask = async (q, hide) => {
   process.stdout.write(q)
   hidden = !!hide
@@ -41,9 +55,12 @@ try {
   let env = fs.readFileSync(file, 'utf8')
   const set = (k, v) => {
     const line = `${k}=${v}`
-    env = new RegExp(`^${k}=.*$`, 'm').test(env) ? env.replace(new RegExp(`^${k}=.*$`, 'm'), () => line) : `${env.replace(/\n*$/, '\n')}${line}\n`
+    env = new RegExp(`^${k}=.*$`, 'm').test(env)
+      ? env.replace(new RegExp(`^${k}=.*$`, 'm'), () => line)
+      : `${env.replace(/\n*$/, '\n')}${line}\n`
   }
-  if (!/^ADMIN_EMAIL=/m.test(env)) env = `${env.replace(/\n*$/, '\n')}\n# ---- Admin sign-in (written by: npm run admin:set) ----\n`
+  if (!/^ADMIN_EMAIL=/m.test(env))
+    env = `${env.replace(/\n*$/, '\n')}\n# ---- Admin sign-in (written by: npm run admin:set) ----\n`
   set('ADMIN_EMAIL', email)
   set('ADMIN_PASSWORD_HASH', await hashPassword(pass))
   // changing the secret signs everyone out, so it is made once and then kept
