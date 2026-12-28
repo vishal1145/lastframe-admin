@@ -13,8 +13,10 @@ export async function listAll(search) {
   return (await query(`select * from videos where title ilike $1 escape '\\' order by sort_order, id`, [term])).rows
 }
 
-export async function listVisible() {
-  return (await query(`select * from videos where ${VISIBLE} order by sort_order, id`)).rows
+// every film the site may show, or only those of one category (the case does not matter)
+export async function listVisible(category = '') {
+  const where = category ? `${VISIBLE} and lower(category) = lower($1)` : VISIBLE
+  return (await query(`select * from videos where ${where} order by sort_order, id`, category ? [category] : [])).rows
 }
 
 export async function findById(handle) {

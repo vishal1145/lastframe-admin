@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import { uploadFile } from '../../services/upload.js'
 import { ConfirmDialog } from './ConfirmDialog.jsx'
 import {
@@ -16,6 +16,9 @@ const STATUS = {
   failed: 'Failed',
 }
 
+// category = film kis type ki hai, site isi se padhti hai: "Ad" wali films lastframe.studio/ad-studio pe dikhti hain
+const CATEGORIES = ['Ad', 'Product Commercials', 'Animated Mythological Films', 'Cinematic Short Films', 'Cinematic Series']
+
 // bytes ko friendly units me
 const size = (b) =>
   b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB`
@@ -26,12 +29,11 @@ export function FilmRow({ video, onChange, onRemove }) {
   const [progress, setProgress] = useState(null) // null = koi upload nahi chal raha
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false) // delete confirm modal khula hai?
+  const [deleting, setDeleting] = useState(false)     // delete request chal rahi hai (S3 se files hatne me kuch second lagte hain)
   const ctlRef = useRef(null)                     // cancel ke liye AbortController
-  const [order, setOrder] = useState(video.sortOrder ?? 0) // Work section me is film ka number
-  useEffect(() => setOrder(video.sortOrder ?? 0), [video.sortOrder]) // list refresh hone par sync
 
   const uploading = progress !== null
-  const busy = uploading || video.status === 'processing'
+  const busy = uploading || deleting || video.status === 'processing'
 
   // ---- file choose -> upload ----
   async function onFile(e) {
@@ -77,13 +79,21 @@ export function FilmRow({ video, onChange, onRemove }) {
   }
 
   // ---- Work section me order (chhota number pehle aata hai) ----
-  async function saveOrder() {
-    const n = parseInt(order, 10)
+  async function saveOrder(e) {
+    const n = parseInt(e.target.value, 10)
     if (!Number.isInteger(n) || n === video.sortOrder) return // badla nahi / galat value
     try {
       const { video: v } = await updateVideo(video.id, { sortOrder: n })
       onChange(v)
     } catch { setError('Could not save the order.') }
+  }
+
+  // ---- category ("Ad" = site ke Ad Studio page pe dikhegi) ----
+  async function saveCategory(e) {
+    try {
+      const { video: v } = await updateVideo(video.id, { category: e.target.value })
+      onChange(v)
+    } catch { setError('Could not save the category.') }
   }
 
   // ---- fail hui film dobara process ----
@@ -97,10 +107,15 @@ export function FilmRow({ video, onChange, onRemove }) {
   // ---- delete (confirm modal ke baad) ----
   async function remove() {
     setConfirming(false)
+    setDeleting(true)
+    setError('')
     try {
       await deleteVideo(video.id)
-      onRemove(video.id)
-    } catch { setError('Could not delete.') }
+      onRemove(video.id)             // row list se hat jaati hai
+    } catch {
+      setDeleting(false)
+      setError('Could not delete. Refresh the page: it may be gone already.')
+    }
   }
 
   return (
@@ -139,17 +154,27 @@ export function FilmRow({ video, onChange, onRemove }) {
 
         <label className="order-field" title="Lower number shows first in the site's Work section">
           <span>Order</span>
-          <input type="number" value={order} disabled={busy}
-            onChange={e => setOrder(e.target.value)}
+          {/* key: list refresh pe server ki value dikhe */}
+          <input key={video.sortOrder} type="number" defaultValue={video.sortOrder ?? 0} disabled={busy}
             onBlur={saveOrder}
             onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+        </label>
+
+        <label className="order-field" title="“Ad” shows the film on the site's Ad Studio page">
+          <span>Category</span>
+          {/* key: server se nayi value aaye to select usi pe reset ho jata hai */}
+          <select key={video.category} defaultValue={video.category} disabled={busy} onChange={saveCategory}>
+            <option value="">None</option>
+            {video.category && !CATEGORIES.includes(video.category) && <option value={video.category}>{video.category}</option>}
+            {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
         </label>
 
         {video.status === 'failed' && (
           <button onClick={retry} disabled={busy}>Reprocess</button>
         )}
 
-        <button onClick={() => setConfirming(true)} disabled={busy} className="danger">Delete</button>
+        <button onClick={() => setConfirming(true)} disabled={busy} className="danger">{deleting ? 'Deleting…' : 'Delete'}</button>
       </div>
 
       <ConfirmDialog

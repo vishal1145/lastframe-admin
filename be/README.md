@@ -14,7 +14,8 @@ Node 20.12+, PostgreSQL, S3-compatible storage (AWS S3 today; see `services/stor
    when it is 40 s or shorter) and an HLS ladder (1080/720/480/360), uploads them to `hls/<id>/<version>/`, marks the
    film `ready`, and removes the previous version's files.
 4. The site lists films that are `ready` **and** published (admin "Show on site"), in admin "Order". The card plays the
-   clip; a click plays the HLS stream.
+   clip; a click plays the HLS stream. Its Ad Studio page (`lastframe.studio/ad-studio`) lists only the films whose
+   admin "Category" is `Ad`.
 
 The originals are never publicly reachable. Only `hls/` is served.
 
@@ -74,12 +75,12 @@ A film that is reprocessed leaves the site until the worker has finished it (a f
 
 Public (read by the site; the two GETs are cacheable for 60 s):
 
-| Method | Path                       | Answer                                       |
-| ------ | -------------------------- | -------------------------------------------- |
-| GET    | `/api/videos`              | films that are ready and published, in order |
-| GET    | `/api/videos/:idOrSlug`    | one film                                     |
-| POST   | `/api/videos/:id/playback` | `{ playback: { manifestUrl, … } }`           |
-| GET    | `/health`                  | `{ ok, storage }`                            |
+| Method | Path                       | Answer                                                                          |
+| ------ | -------------------------- | ------------------------------------------------------------------------------- |
+| GET    | `/api/videos`              | films that are ready and published, in order; `?category=Ad` keeps one category |
+| GET    | `/api/videos/:idOrSlug`    | one film                                                                        |
+| POST   | `/api/videos/:id/playback` | `{ playback: { manifestUrl, … } }`                                              |
+| GET    | `/health`                  | `{ ok, storage }`                                                               |
 
 Admin (`Authorization: Bearer <token>` from `/login`; 8 wrong sign-ins from one address wait 15 minutes):
 

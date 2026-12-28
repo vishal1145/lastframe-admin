@@ -1,6 +1,6 @@
 import storage from '../services/storage.js'
 import * as videos from '../services/videos.js'
-import { clock } from '../utils/text.js'
+import { clock, text } from '../utils/text.js'
 import { fail } from '../utils/http.js'
 
 const CATALOG_CACHE = 'public, max-age=60'
@@ -25,8 +25,11 @@ export const card = (row) => ({
 
 const details = (row) => ({ ...card(row), description: row.description, publishedAt: row.published_at })
 
+// ?category=Ad keeps one category (the site's /ad-studio page asks for the ads this way)
 export async function list(req, res) {
-  const rows = await videos.listVisible()
+  const category = text(req.query.category ?? '', 100)
+  if (category === null) return fail(res, 400, 'bad_category', 'The category is too long or not text.')
+  const rows = await videos.listVisible(category)
   res.set('Cache-Control', CATALOG_CACHE)
   res.json({ videos: rows.map(card) })
 }
