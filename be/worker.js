@@ -271,7 +271,7 @@ async function extras(srcFile, src, dir) {
     path.join(dir, 'poster.jpg'),
   ])
   // stills spread along the film, small, for the site's film strips (the /ads page runs them past the contact form)
-  await fs.promises.mkdir(path.join(dir, 'frames'))
+  await fs.promises.mkdir(path.join(dir, 'frames'), { recursive: true })
   for (let i = 0; i < FRAMES; i++) {
     await run(FFMPEG, [
       '-v',
