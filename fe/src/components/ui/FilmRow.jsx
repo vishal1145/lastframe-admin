@@ -16,7 +16,7 @@ const STATUS = {
   failed: 'Failed',
 }
 
-// category = film kis type ki hai, site isi se padhti hai: "Ad" wali films lastframe.studio/ad-studio pe dikhti hain
+// category = film kis type ki hai, site isi se padhti hai: "Ad" wali films lastframe.studio/ads pe dikhti hain
 const CATEGORIES = ['Ad', 'Product Commercials', 'Animated Mythological Films', 'Cinematic Short Films', 'Cinematic Series']
 
 // bytes ko friendly units me
@@ -96,7 +96,8 @@ export function FilmRow({ video, onChange, onRemove }) {
     } catch { setError('Could not save the category.') }
   }
 
-  // ---- fail hui film dobara process ----
+  // ---- film dobara process: fail hui ho, ya purane worker se bani ho (server `stale` bolta hai: stills nahi hain).
+  // Ready film reprocess me kuch minute site se hat jaati hai; ho jaane ke baad button hat jaata hai ----
   async function retry() {
     try {
       const { video: v } = await reprocess(video.id)
@@ -170,8 +171,8 @@ export function FilmRow({ video, onChange, onRemove }) {
           </select>
         </label>
 
-        {video.status === 'failed' && (
-          <button onClick={retry} disabled={busy}>Reprocess</button>
+        {(video.status === 'failed' || video.stale) && (
+          <button onClick={retry} disabled={busy} title={video.stale ? 'Made by an older version of the worker. Runs it again: the film is off the site for a few minutes' : undefined}>Reprocess</button>
         )}
 
         <button onClick={() => setConfirming(true)} disabled={busy} className="danger">{deleting ? 'Deleting…' : 'Delete'}</button>

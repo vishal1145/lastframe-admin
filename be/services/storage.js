@@ -61,11 +61,21 @@ async function cloud(cfg) {
   const s3 = await import('@aws-sdk/client-s3')
   const { getSignedUrl } = await import('@aws-sdk/s3-request-presigner')
   const { Upload } = await import('@aws-sdk/lib-storage')
+  const { NodeHttpHandler } = await import('@smithy/node-http-handler')
+  const { Agent } = await import('node:https')
   const client = new s3.S3Client({
     region: cfg.region,
     endpoint: cfg.endpoint || undefined,
     forcePathStyle: !!cfg.pathStyle,
     credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey },
+    // The media proxy (index.js, MEDIA_PROXY=1) opens one store connection per viewer per piece of film. Room for many at
+    // once, and a request that gets no data for 30 s fails instead of hanging for ever (the default pool of 50 with no
+    // timeout froze every stream once a few viewers watched together, 2026-12-28).
+    requestHandler: new NodeHttpHandler({
+      connectionTimeout: 5000,
+      requestTimeout: 30000,
+      httpsAgent: new Agent({ keepAlive: true, maxSockets: 256 }),
+    }),
     // Only add checksums where the store demands them. The SDK's newer default adds them to every upload, which R2 can
     // reject and which puts extra fields into the browser upload addresses.
     requestChecksumCalculation: 'WHEN_REQUIRED',

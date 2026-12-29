@@ -10,11 +10,11 @@ Node 20.12+, PostgreSQL, S3-compatible storage (AWS S3 today; see `services/stor
 1. The admin creates a film (`draft`) and picks a file. The browser gets a short-lived upload address and sends the
    file **straight to the storage** (`originals/<id>/…`); it never passes through this server.
 2. `POST …/upload/complete` checks the file really arrived; the film becomes `uploaded`.
-3. `worker.js` polls for `uploaded` films: downloads the original, makes a poster, a muted preview clip (the whole film
+3. `worker.js` polls for `uploaded` films: downloads the original, makes a poster, six stills, a muted preview clip (the whole film
    when it is 40 s or shorter) and an HLS ladder (1080/720/480/360), uploads them to `hls/<id>/<version>/`, marks the
    film `ready`, and removes the previous version's files.
 4. The site lists films that are `ready` **and** published (admin "Show on site"), in admin "Order". The card plays the
-   clip; a click plays the HLS stream. Its Ad Studio page (`lastframe.studio/ad-studio`) lists only the films whose
+   clip; a click plays the HLS stream. Its Ad Studio page (`lastframe.studio/ads`) lists only the films whose
    admin "Category" is `Ad`.
 
 The originals are never publicly reachable. Only `hls/` is served.
