@@ -23,6 +23,7 @@ export const adminView = (row) => ({
   description: row.description,
   category: row.category,
   kind: row.kind,
+  concept: !!row.concept, // the site's "Concept film" chip (migration 005)
   status: row.status,
   error: row.error,
   progress: row.progress,
@@ -102,6 +103,11 @@ export async function update(req, res) {
       return fail(res, 400, 'bad_sort_order', 'sortOrder must be a whole number.')
     }
     put('sort_order', body.sortOrder)
+  }
+
+  if (body.concept !== undefined) {
+    if (typeof body.concept !== 'boolean') return fail(res, 400, 'bad_concept', 'concept must be true or false.')
+    put('concept', body.concept)
   }
 
   if (body.published !== undefined) {

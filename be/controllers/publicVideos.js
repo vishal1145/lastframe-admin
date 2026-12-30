@@ -14,6 +14,8 @@ export const card = (row) => ({
   title: row.title,
   category: row.category,
   kind: row.kind,
+  concept: !!row.concept, // the site's "Concept film" chip
+  description: row.description || '', // the one line under the card on /ads
   durationSeconds: row.duration_seconds,
   duration: clock(row.duration_seconds),
   width: row.width,
@@ -23,7 +25,7 @@ export const card = (row) => ({
   canStream: !!row.hls_key,
 })
 
-const details = (row) => ({ ...card(row), description: row.description, publishedAt: row.published_at })
+const details = (row) => ({ ...card(row), publishedAt: row.published_at })
 
 // ?category=Ad keeps one category (the site's /ad-studio page asks for the ads this way)
 export async function list(req, res) {

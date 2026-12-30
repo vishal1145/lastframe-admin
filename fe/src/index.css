@@ -383,6 +383,39 @@ input:focus {
 .order-field input:disabled,
 .order-field select:disabled { opacity: .5; cursor: not-allowed; }
 
+/* site copy row (2026-12-30): "Concept film" tick + the one line under the Ad Studio card.
+   Sits between the file line and the actions, so the row reads: film → copy → controls. */
+.film-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.film-copy .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 33px;                          /* same height as the Line box and the buttons */
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--panel-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color .15s, color .15s;
+}
+.film-copy .check:hover { border-color: rgba(242, 241, 236, .34); color: var(--text); }
+.film-copy .check:has(input:checked) { color: var(--amber); border-color: rgba(232, 160, 19, .55); }
+.film-copy .check:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+.film-copy .check input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--amber);
+  cursor: inherit;
+}
+.film-copy .order-field.grow { flex: 1 1 320px; }
+.film-copy .order-field.grow input { width: 100%; text-align: left; padding: 7px 12px; font-size: 13px; text-overflow: ellipsis; }
+
 /* ---- status badge ---- */
 .badge {
   display: inline-flex;

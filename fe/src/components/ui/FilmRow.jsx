@@ -106,6 +106,23 @@ export function FilmRow({ video, onChange, onRemove }) {
     } catch { setError('Could not save the category.') }
   }
 
+  // ---- site ki copy (2026-12-30; pehle website ke code me title se hardcoded thi, isliye nayi film pe kabhi nahi dikhti thi):
+  //      "Concept film" = chip home page ke deck aur Ad Studio card pe · Line = Ad Studio card ke neeche ki ek line ----
+  async function saveConcept(e) {
+    try {
+      const { video: v } = await updateVideo(video.id, { concept: e.target.checked })
+      onChange(v)
+    } catch { setError('Could not save the concept tag.') }
+  }
+  async function saveLine(e) {
+    const line = e.target.value.trim()
+    if (line === (video.description || '')) return // badla nahi
+    try {
+      const { video: v } = await updateVideo(video.id, { description: line })
+      onChange(v)
+    } catch { setError('Could not save the line.') }
+  }
+
   // ---- fail hui film ko dobara process karna; ho jaane ke baad button hat jaata hai ----
   async function retry() {
     try {
@@ -145,6 +162,21 @@ export function FilmRow({ video, onChange, onRemove }) {
 
       <div className="film-sub">
         {video.source ? fileLine(video) : 'No original uploaded.'}
+      </div>
+
+      <div className="film-copy">
+        <label className="check" title="Shows the “Concept film” chip on this film, on the home page deck and on the Ad Studio card">
+          <input type="checkbox" checked={!!video.concept} disabled={busy} onChange={saveConcept} />
+          <span>Concept film</span>
+        </label>
+        <label className="order-field grow" title="One line about the film, shown under its card on the Ad Studio page">
+          <span>Line</span>
+          {/* key: list refresh pe server ki value dikhe */}
+          <input key={video.description} type="text" defaultValue={video.description || ''} maxLength={200} disabled={busy}
+            placeholder="One line under the card on /ads, e.g. “The crackle of the bag, and the reach for one more.”"
+            onBlur={saveLine}
+            onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+        </label>
       </div>
 
       {uploading && (
