@@ -26,7 +26,8 @@ export function LoginForm() {
 
   return (
     <form className="login" onSubmit={onSubmit}>
-      <h1>LastFrame Admin</h1>
+      <img className="login-mark" src="/favicon-phoenix.png" alt="" width="72" height="72" />
+      <h1>LastFrame <small>Admin</small></h1>
 
       <input
         type="email"

@@ -11,6 +11,7 @@ export function FilmList() {
   if (loading) return <p className="muted">Loading films…</p>
 
   const term = query.trim()
+  const live = videos.filter(v => v.published).length // sirf dikhane ke liye: kitni films site par hain
 
   // create the film, then close the add panel
   async function handleAdd(title) {
@@ -20,17 +21,25 @@ export function FilmList() {
 
   return (
     <div className="film-list">
-      <div className="toolbar">
-        <input
-          type="text"
-          className="search"
-          placeholder="Search films…"
-          value={query}
-          onChange={e => setQuery(e.target.value)}
-        />
-        <button type="button" className="add-toggle" onClick={() => setAdding(a => !a)}>
-          {adding ? 'Close' : '+ Add film'}
-        </button>
+      <div className="page-head">
+        <div>
+          <h2 className="page-title">Films <b>{videos.length}</b></h2>
+          <p className="page-meta">
+            {term ? `matching “${term}”` : `${live} on site · ${videos.length - live} not on site`}
+          </p>
+        </div>
+        <div className="toolbar">
+          <input
+            type="text"
+            className="search"
+            placeholder="Search films…"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+          />
+          <button type="button" className="add-toggle" onClick={() => setAdding(a => !a)}>
+            {adding ? 'Close' : '+ Add film'}
+          </button>
+        </div>
       </div>
 
       {adding && <AddFilmForm onAdd={handleAdd} onCancel={() => setAdding(false)} />}
@@ -42,14 +51,16 @@ export function FilmList() {
           ? <p className="muted">No films match “{query}”.</p>
           : <p className="muted">No films yet — click “Add film” to create one.</p>
       ) : (
-        videos.map(v => (
-          <FilmRow
-            key={v.id}
-            video={v}
-            onChange={replaceVideo}
-            onRemove={removeVideo}
-          />
-        ))
+        <div className="rows">
+          {videos.map(v => (
+            <FilmRow
+              key={v.id}
+              video={v}
+              onChange={replaceVideo}
+              onRemove={removeVideo}
+            />
+          ))}
+        </div>
       )}
     </div>
   )

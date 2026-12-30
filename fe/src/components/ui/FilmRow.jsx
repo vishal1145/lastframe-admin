@@ -25,6 +25,16 @@ const size = (b) =>
   : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB`
   : `${Math.max(1, Math.round(b / 1e3))} KB`
 
+// seconds -> m:ss (sirf dikhane ke liye)
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
+
+// file line: "name (size) · 1:24 · 1920×1080" — jo pata hai wahi dikhao
+const fileLine = (v) => [
+  `Original: ${v.source.name} (${size(v.source.size)})`,
+  v.durationSeconds ? clock(v.durationSeconds) : null,
+  v.width && v.height ? `${v.width}×${v.height}` : null,
+].filter(Boolean).join(' · ')
+
 export function FilmRow({ video, onChange, onRemove }) {
   const [progress, setProgress] = useState(null) // null = koi upload nahi chal raha
   const [error, setError] = useState('')
@@ -120,6 +130,13 @@ export function FilmRow({ video, onChange, onRemove }) {
 
   return (
     <div className="film-row">
+      <div className="film-poster">
+        {video.poster
+          ? <img src={video.poster} alt="" loading="lazy" />
+          : <span className="film-poster-empty">No file</span>}
+      </div>
+
+      <div className="film-body">
       <div className="film-main">
         <strong>{video.title}</strong>
         <span className={`badge ${video.status}`}>{STATUS[video.status] || video.status}</span>
@@ -127,9 +144,7 @@ export function FilmRow({ video, onChange, onRemove }) {
       </div>
 
       <div className="film-sub">
-        {video.source
-          ? `Original: ${video.source.name} (${size(video.source.size)})`
-          : 'No original uploaded.'}
+        {video.source ? fileLine(video) : 'No original uploaded.'}
       </div>
 
       {uploading && (
@@ -148,7 +163,7 @@ export function FilmRow({ video, onChange, onRemove }) {
           <input type="file" accept="video/*" hidden disabled={busy} onChange={onFile} />
         </label>
 
-        <button onClick={togglePublish} disabled={busy}>
+        <button onClick={togglePublish} disabled={busy} className={video.published ? 'pub-off' : 'pub-on'}>
           {video.published ? 'Hide from site' : 'Show on site'}
         </button>
 
@@ -175,6 +190,7 @@ export function FilmRow({ video, onChange, onRemove }) {
         )}
 
         <button onClick={() => setConfirming(true)} disabled={busy} className="danger">{deleting ? 'Deleting…' : 'Delete'}</button>
+      </div>
       </div>
 
       <ConfirmDialog
