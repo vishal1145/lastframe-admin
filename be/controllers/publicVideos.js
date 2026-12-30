@@ -1,4 +1,3 @@
-import path from 'node:path'
 import storage from '../services/storage.js'
 import * as videos from '../services/videos.js'
 import { clock, text } from '../utils/text.js'
@@ -21,10 +20,6 @@ export const card = (row) => ({
   height: row.height,
   poster: url(row.poster_key),
   clip: url(row.clip_key),
-  // stills along the film (worker.js), for the site's film strips; none for films processed before the worker made them
-  frames: Array.from({ length: row.hls_key ? row.frame_count || 0 : 0 }, (_, i) =>
-    url(`${path.posix.dirname(row.hls_key)}/frames/${String(i + 1).padStart(2, '0')}.jpg`),
-  ),
   canStream: !!row.hls_key,
 })
 

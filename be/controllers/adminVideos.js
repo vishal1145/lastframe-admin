@@ -27,8 +27,6 @@ export const adminView = (row) => ({
   error: row.error,
   progress: row.progress,
   canStream: !!row.hls_key,
-  // a ready film made by a worker older than the current one (no stills yet): the admin offers Reprocess for it
-  stale: row.status === 'ready' && !row.frame_count,
   published: !!row.published_at,
   sortOrder: row.sort_order,
   durationSeconds: row.duration_seconds,

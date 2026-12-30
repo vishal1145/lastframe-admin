@@ -3,7 +3,7 @@
 // It takes one 'uploaded' film at a time and:
 //   1. downloads the original from the storage
 //   2. cuts it into HLS: several qualities, each in 4-second pieces, plus a master playlist that lists the qualities
-//   3. makes a poster picture, a short silent preview clip and a few stills along the film
+//   3. makes a poster picture and a short silent preview clip
 //   4. uploads all of it to hls/<film id>/<version>/ and marks the film 'ready'
 // If anything breaks, the film becomes 'failed' with the reason, and the admin page can start it again.
 //
@@ -21,7 +21,6 @@ const WORK_DIR = path.resolve(env.WORK_DIR || path.join(os.tmpdir(), 'lastframe-
 const POLL_MS = (Number(env.WORKER_POLL_SECONDS) || 5) * 1000
 const PRESET = env.FFMPEG_PRESET || 'fast' // x264 speed: ultrafast … veryfast, faster, fast, medium, slow (slower = smaller files)
 const SEGMENT = 4 // seconds per piece
-const FRAMES = 6 // stills along the film, for the site's film strips
 const MAX_ATTEMPTS = 3
 const STALE_MINUTES = 5 // a 'processing' film whose worker has been silent this long is taken over
 const FFMPEG = env.FFMPEG_PATH || 'ffmpeg'
@@ -270,27 +269,6 @@ async function extras(srcFile, src, dir) {
     '3',
     path.join(dir, 'poster.jpg'),
   ])
-  // stills spread along the film, small, for the site's film strips (the /ads page runs them past the contact form)
-  await fs.promises.mkdir(path.join(dir, 'frames'), { recursive: true })
-  for (let i = 0; i < FRAMES; i++) {
-    await run(FFMPEG, [
-      '-v',
-      'error',
-      '-nostdin',
-      '-y',
-      '-ss',
-      ((src.duration * (i + 0.5)) / FRAMES).toFixed(2),
-      '-i',
-      srcFile,
-      '-frames:v',
-      '1',
-      '-vf',
-      fit(360),
-      '-q:v',
-      '4',
-      path.join(dir, 'frames', `${String(i + 1).padStart(2, '0')}.jpg`),
-    ])
-  }
   // the card's preview loop: silent, quick to start. A short film (an ad, ≤40 s) becomes its OWN whole self here, at a
   // higher resolution, so the site plays the full ad on the card without streaming — a plain muted loop autoplays in
   // every browser, while a streamed card does not (Chrome/Safari block it). A longer film gets up to 10 s from a little in.
@@ -426,7 +404,7 @@ async function process1(v) {
     // only finish if this worker still holds the film (it could have been taken over after a long freeze)
     const r = await query(
       `update videos set status = 'ready', error = null, progress = null, processing_beat = null,
-         hls_key = $2, poster_key = $3, clip_key = $4, duration_seconds = $5, width = $6, height = $7, frame_count = $9
+         hls_key = $2, poster_key = $3, clip_key = $4, duration_seconds = $5, width = $6, height = $7
        where id = $1 and status = 'processing' and source_key = $8 returning id`,
       [
         v.id,
@@ -437,7 +415,6 @@ async function process1(v) {
         src.width,
         src.height,
         v.source_key,
-        FRAMES,
       ],
     )
     if (!r.rowCount) {
